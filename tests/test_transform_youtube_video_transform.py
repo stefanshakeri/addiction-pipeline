@@ -151,6 +151,200 @@ class TestYoutubeVideoTransform(unittest.TestCase):
 
         self.assertEqual(result.metrics["input_records"], 1)
 
+    def test_transform_extract_records_stamps_schema_version_when_provided(self):
+        extract_records = [
+            {
+                "run_id": "run-1",
+                "extracted_at": "2026-03-22T00:00:00+00:00",
+                "source": "youtube.search_plus_videos",
+                "hashtag": "focus",
+                "duration_bucket": "short",
+                "video_id": "abc123",
+                "payload": {
+                    "id": "abc123",
+                    "snippet": {
+                        "channelId": "ch1",
+                        "channelTitle": "Channel One",
+                        "title": "Sample Title",
+                        "description": "Sample description",
+                        "publishedAt": "2026-01-01T00:00:00Z",
+                    },
+                    "contentDetails": {"duration": "PT10S"},
+                    "statistics": {},
+                },
+            }
+        ]
+
+        result = transform_extract_records(extract_records, schema_version="silver_v1")
+
+        self.assertEqual(result.records[0]["schema_version"], "silver_v1")
+        self.assertEqual(result.metrics["schema_version"], "silver_v1")
+
+    def test_transform_extract_records_does_not_stamp_schema_version_when_missing(self):
+        extract_records = [
+            {
+                "run_id": "run-1",
+                "extracted_at": "2026-03-22T00:00:00+00:00",
+                "source": "youtube.search_plus_videos",
+                "hashtag": "focus",
+                "duration_bucket": "short",
+                "video_id": "abc123",
+                "payload": {
+                    "id": "abc123",
+                    "snippet": {
+                        "channelId": "ch1",
+                        "channelTitle": "Channel One",
+                        "title": "Sample Title",
+                        "description": "Sample description",
+                        "publishedAt": "2026-01-01T00:00:00Z",
+                    },
+                    "contentDetails": {"duration": "PT10S"},
+                    "statistics": {},
+                },
+            }
+        ]
+
+        result = transform_extract_records(extract_records)
+
+        self.assertNotIn("schema_version", result.records[0])
+        self.assertIsNone(result.metrics["schema_version"])
+
+    def test_transform_extract_batch_passes_schema_version(self):
+        extract_batch = {
+            "schema_version": "silver_v2",
+            "records": [
+                {
+                    "run_id": "run-1",
+                    "extracted_at": "2026-03-22T00:00:00+00:00",
+                    "source": "youtube.search_plus_videos",
+                    "hashtag": "focus",
+                    "duration_bucket": "short",
+                    "video_id": "abc123",
+                    "payload": {
+                        "id": "abc123",
+                        "snippet": {
+                            "channelId": "ch1",
+                            "channelTitle": "Channel One",
+                            "title": "Sample Title",
+                            "description": "Sample description",
+                            "publishedAt": "2026-01-01T00:00:00Z",
+                        },
+                        "contentDetails": {"duration": "PT10S"},
+                        "statistics": {},
+                    },
+                }
+            ],
+        }
+
+        result = transform_extract_batch(extract_batch)
+
+        self.assertEqual(result.records[0]["schema_version"], "silver_v2")
+        self.assertEqual(result.metrics["schema_version"], "silver_v2")
+
+    def test_transform_extract_records_dedupes_by_video_id_first_seen_wins(self):
+        extract_records = [
+            {
+                "run_id": "run-1",
+                "extracted_at": "2026-03-22T00:00:00+00:00",
+                "source": "youtube.search_plus_videos",
+                "hashtag": "focus",
+                "duration_bucket": "short",
+                "video_id": "dup-1",
+                "payload": {
+                    "id": "dup-1",
+                    "snippet": {
+                        "channelId": "ch1",
+                        "channelTitle": "Channel One",
+                        "title": "First title",
+                        "description": "first",
+                        "publishedAt": "2026-01-01T00:00:00Z",
+                    },
+                    "contentDetails": {"duration": "PT10S"},
+                    "statistics": {},
+                },
+            },
+            {
+                "run_id": "run-1",
+                "extracted_at": "2026-03-22T00:00:00+00:00",
+                "source": "youtube.search_plus_videos",
+                "hashtag": "focus",
+                "duration_bucket": "short",
+                "video_id": "dup-1",
+                "payload": {
+                    "id": "dup-1",
+                    "snippet": {
+                        "channelId": "ch2",
+                        "channelTitle": "Channel Two",
+                        "title": "Second title",
+                        "description": "second",
+                        "publishedAt": "2026-01-02T00:00:00Z",
+                    },
+                    "contentDetails": {"duration": "PT20S"},
+                    "statistics": {},
+                },
+            },
+        ]
+
+        result = transform_extract_records(extract_records)
+
+        self.assertEqual(result.metrics["input_records"], 2)
+        self.assertEqual(result.metrics["output_records"], 1)
+        self.assertEqual(result.metrics["duplicates_dropped"], 1)
+        self.assertEqual(result.records[0]["title"], "First title")
+        self.assertIn("record_index=1: duplicate video_id: dup-1", result.errors)
+
+    def test_transform_extract_records_includes_richer_metrics(self):
+        extract_records = [
+            {
+                "run_id": "run-1",
+                "extracted_at": "2026-03-22T00:00:00+00:00",
+                "source": "youtube.search_plus_videos",
+                "hashtag": "focus",
+                "duration_bucket": "short",
+                "video_id": "v1",
+                "payload": {
+                    "id": "v1",
+                    "snippet": {
+                        "channelId": "ch1",
+                        "channelTitle": "Channel One",
+                        "title": "First",
+                        "description": "Has description",
+                        "publishedAt": "2026-01-01T00:00:00Z",
+                    },
+                    "contentDetails": {"duration": "PT10S"},
+                    "statistics": {"viewCount": "10", "likeCount": "1", "commentCount": "1"},
+                },
+            },
+            {
+                "run_id": "run-1",
+                "extracted_at": "2026-03-22T00:00:00+00:00",
+                "source": "youtube.search_plus_videos",
+                "hashtag": "study",
+                "duration_bucket": "short",
+                "video_id": "v2",
+                "payload": {
+                    "id": "v2",
+                    "snippet": {
+                        "channelId": "ch2",
+                        "channelTitle": "Channel Two",
+                        "title": "Second",
+                        "description": "",
+                        "publishedAt": "2026-01-02T00:00:00Z",
+                    },
+                    "contentDetails": {"duration": "PT20S"},
+                    "statistics": {"viewCount": "20", "likeCount": "2"},
+                },
+            },
+        ]
+
+        result = transform_extract_records(extract_records)
+
+        self.assertEqual(result.metrics["per_hashtag_output_counts"], {"focus": 1, "study": 1})
+        self.assertEqual(result.metrics["null_counts_by_field"]["description"], 1)
+        self.assertEqual(result.metrics["null_counts_by_field"]["comment_count"], 1)
+        self.assertEqual(result.metrics["null_rates_by_field"]["description"], 0.5)
+        self.assertEqual(result.metrics["null_rates_by_field"]["comment_count"], 0.5)
+
     def test_validate_canonical_video_record_invalid_published_at_timestamp(self):
         record = {
             "video_id": "abc123",

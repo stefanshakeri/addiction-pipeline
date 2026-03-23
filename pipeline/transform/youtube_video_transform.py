@@ -286,20 +286,55 @@ def validate_canonical_video_record(record: Dict[str, Any]) -> List[str]:
     return errors
 
 
-def transform_extract_records(extract_records: List[Dict[str, Any]]) -> TransformResult:
+def _is_nullish(value: Any) -> bool:
+    """Return True for values considered null in diagnostics."""
+
+    return value is None or (isinstance(value, str) and value.strip() == "")
+
+
+def build_per_hashtag_counts(records: List[Dict[str, Any]]) -> Dict[str, int]:
+    """Build output record counts grouped by hashtag."""
+
+    counts: Dict[str, int] = {}
+    for record in records:
+        hashtag = record.get("hashtag")
+        key = hashtag if isinstance(hashtag, str) and hashtag.strip() else "__missing__"
+        counts[key] = counts.get(key, 0) + 1
+    return counts
+
+
+def build_null_diagnostics(records: List[Dict[str, Any]]) -> Tuple[Dict[str, int], Dict[str, float]]:
+    """Build null count/rate diagnostics over canonical fields for output records."""
+
+    total = len(records)
+    null_counts: Dict[str, int] = {}
+    null_rates: Dict[str, float] = {}
+
+    for field_name in CANONICAL_VIDEO_FIELDS:
+        count = 0
+        for record in records:
+            if _is_nullish(record.get(field_name)):
+                count += 1
+        null_counts[field_name] = count
+        null_rates[field_name] = (count / total) if total else 0.0
+
+    return null_counts, null_rates
+
+
+def transform_extract_records(
+    extract_records: List[Dict[str, Any]], schema_version: Optional[str] = None
+) -> TransformResult:
     """Transform a list of extract records into canonical video records.
 
     This function is the main entrypoint for transform stage orchestration.
 
-    TODO:
-    - Add deterministic deduping by video_id.
-    - Add optional schema version stamping.
-    - Add richer metrics (per-hashtag counts, null-rate diagnostics).
     """
 
     transformed: List[Dict[str, Any]] = []
     rejected: List[Dict[str, Any]] = []
     errors: List[str] = []
+    seen_video_ids: set[str] = set()
+    duplicates_dropped = 0
 
     for idx, extract_record in enumerate(extract_records):
         canonical_record = map_extract_record_to_canonical(extract_record)
@@ -311,13 +346,34 @@ def transform_extract_records(extract_records: List[Dict[str, Any]]) -> Transfor
                 errors.append(f"record_index={idx}: {err}")
             continue
 
+        video_id = canonical_record.get("video_id")
+        if isinstance(video_id, str) and video_id in seen_video_ids:
+            rejected.append(extract_record)
+            duplicates_dropped += 1
+            errors.append(f"record_index={idx}: duplicate video_id: {video_id}")
+            continue
+
+        if isinstance(video_id, str):
+            seen_video_ids.add(video_id)
+
+        if schema_version:
+            canonical_record["schema_version"] = schema_version
+
         transformed.append(canonical_record)
+
+    per_hashtag_output_counts = build_per_hashtag_counts(transformed)
+    null_counts_by_field, null_rates_by_field = build_null_diagnostics(transformed)
 
     metrics: Dict[str, Any] = {
         "input_records": len(extract_records),
         "output_records": len(transformed),
         "rejected_records": len(rejected),
         "error_count": len(errors),
+        "duplicates_dropped": duplicates_dropped,
+        "schema_version": schema_version,
+        "per_hashtag_output_counts": per_hashtag_output_counts,
+        "null_counts_by_field": null_counts_by_field,
+        "null_rates_by_field": null_rates_by_field,
     }
 
     return TransformResult(
@@ -333,6 +389,7 @@ def transform_extract_batch(extract_batch: Dict[str, Any]) -> TransformResult:
 
     Expected input shape:
         {
+            "schema_version": str,  # optional
             "records": [...],
             "raw_payloads": [...],
             "metrics": {...}
@@ -342,4 +399,5 @@ def transform_extract_batch(extract_batch: Dict[str, Any]) -> TransformResult:
     """
 
     extract_records: List[Dict[str, Any]] = extract_batch.get("records", [])
-    return transform_extract_records(extract_records)
+    schema_version: Optional[str] = extract_batch.get("schema_version")
+    return transform_extract_records(extract_records, schema_version=schema_version)
