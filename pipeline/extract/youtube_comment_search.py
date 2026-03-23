@@ -9,17 +9,13 @@ import logging
 import os
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 from uuid import uuid4
 
 import dotenv
 from googleapiclient.discovery import build
 
-from youtube_video_search import (
-    build_youtube_client,
-    extract_videos_for_hashtag,
-    chunked,
-)
+from youtube_video_search import build_youtube_client
 
 logger = logging.getLogger(__name__)
 
