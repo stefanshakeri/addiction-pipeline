@@ -128,6 +128,47 @@ class TestYoutubeVideoTransform(unittest.TestCase):
         self.assertEqual(len(result.rejected_records), 1)
         self.assertGreaterEqual(result.metrics["error_count"], 1)
 
+    def test_transform_extract_records_continues_after_mapping_exception(self):
+        extract_records = [
+            {
+                "run_id": "run-1",
+                "extracted_at": "2026-03-22T00:00:00+00:00",
+                "source": "youtube.search_plus_videos",
+                "hashtag": "focus",
+                "duration_bucket": "short",
+                "video_id": "bad-record",
+                "payload": "not-a-dict",
+            },
+            {
+                "run_id": "run-1",
+                "extracted_at": "2026-03-22T00:00:00+00:00",
+                "source": "youtube.search_plus_videos",
+                "hashtag": "focus",
+                "duration_bucket": "short",
+                "video_id": "good-record",
+                "payload": {
+                    "id": "good-record",
+                    "snippet": {
+                        "channelId": "ch1",
+                        "channelTitle": "Channel One",
+                        "title": "Valid title",
+                        "description": "Valid description",
+                        "publishedAt": "2026-01-01T00:00:00Z",
+                    },
+                    "contentDetails": {"duration": "PT30S"},
+                    "statistics": {},
+                },
+            },
+        ]
+
+        result = transform_extract_records(extract_records)
+
+        self.assertEqual(result.metrics["input_records"], 2)
+        self.assertEqual(result.metrics["output_records"], 1)
+        self.assertEqual(result.metrics["rejected_records"], 1)
+        self.assertEqual(result.records[0]["video_id"], "good-record")
+        self.assertIn("record_index=0: invalid extract record", result.errors[0])
+
     def test_transform_extract_batch_uses_records_key(self):
         extract_batch = {
             "records": [

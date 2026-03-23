@@ -337,8 +337,13 @@ def transform_extract_records(
     duplicates_dropped = 0
 
     for idx, extract_record in enumerate(extract_records):
-        canonical_record = map_extract_record_to_canonical(extract_record)
-        record_errors = validate_canonical_video_record(canonical_record)
+        try:
+            canonical_record = map_extract_record_to_canonical(extract_record)
+            record_errors = validate_canonical_video_record(canonical_record)
+        except ValueError as exc:
+            rejected.append(extract_record)
+            errors.append(f"record_index={idx}: {exc}")
+            continue
 
         if record_errors:
             rejected.append(extract_record)
