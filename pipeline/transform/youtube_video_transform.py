@@ -242,9 +242,8 @@ def map_extract_record_to_canonical(extract_record: Dict[str, Any]) -> Dict[str,
 def validate_canonical_video_record(record: Dict[str, Any]) -> List[str]:
     """Validate required canonical fields and simple type expectations.
 
-    Returns:
-        List of validation error messages. Empty list means valid.
-
+    :param record: A canonical video record to validate.
+    :return: A list of error messages; empty if record is valid.
     """
 
     errors: List[str] = []
