@@ -14,7 +14,6 @@ from uuid import uuid4
 
 import dotenv
 from googleapiclient.discovery import build
-from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -90,7 +89,7 @@ def build_youtube_client(api_key: str) -> Any:
     return build("youtube", "v3", developerKey=api_key)
 
 
-def _chunked(items: List[str], chunk_size: int) -> List[List[str]]:
+def chunked(items: List[str], chunk_size: int) -> List[List[str]]:
     '''
     Utility function to split a list of items into chunks of a specified size.
     This is used to batch video ID requests to the YouTube API, which has a limit. 
@@ -100,6 +99,9 @@ def _chunked(items: List[str], chunk_size: int) -> List[List[str]]:
     :returns: List of item chunks
     '''
     return [items[i : i + chunk_size] for i in range(0, len(items), chunk_size)]
+
+# Backward compatibility alias for existing imports.
+_chunked = chunked
 
 
 def search_video_ids_by_hashtag(
@@ -165,7 +167,7 @@ def fetch_video_metadata(client: Any, video_ids: List[str]) -> List[Dict[str, An
         return []
 
     all_items: List[Dict[str, Any]] = []
-    for chunk in _chunked(video_ids, 50):
+    for chunk in chunked(video_ids, 50):
         response = (
             client.videos()
             .list(part="snippet,contentDetails,statistics", id=",".join(chunk))
