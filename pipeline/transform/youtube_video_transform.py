@@ -83,6 +83,35 @@ def parse_iso8601_duration_to_seconds(duration_iso8601: Optional[str]) -> Option
     return (days * 24 * 60 * 60) + (hours * 60 * 60) + (minutes * 60) + seconds
 
 
+def normalize_optional_non_negative_int(value: Any) -> Optional[int]:
+    """Normalize optional numeric values from API payloads.
+
+    Policy:
+    - Missing or empty values become None.
+    - Valid non-negative integers become int.
+    - Invalid or negative values become None.
+
+    :param value: The input value to normalize, often from API payloads.
+    :return: An int if valid non-negative integer, or None otherwise.
+    """
+
+    if value is None:
+        return None
+
+    if isinstance(value, str):
+        value = value.strip()
+        if value == "":
+            return None
+        if not value.isdigit():
+            return None
+        return int(value)
+
+    if isinstance(value, int):
+        return value if value >= 0 else None
+
+    return None
+
+
 def map_extract_record_to_canonical(extract_record: Dict[str, Any]) -> Dict[str, Any]:
     """
     Map one extract-layer record into the canonical video schema.
@@ -98,9 +127,8 @@ def map_extract_record_to_canonical(extract_record: Dict[str, Any]) -> Dict[str,
             "payload": {... YouTube videos.list item ...}
         }
 
-    TODO:
-    - Normalize missing numeric fields to None or 0 (policy decision).
-    - Keep this function pure (no I/O, no logging side effects).
+    :param extract_record: A single record from the extractor output.
+    :return: A dictionary conforming to the canonical video schema.
     """
 
     # Validate top-level fields expected from the extractor before mapping.
@@ -136,9 +164,9 @@ def map_extract_record_to_canonical(extract_record: Dict[str, Any]) -> Dict[str,
         "published_at": snippet.get("publishedAt"),
         "duration_iso8601": duration_iso8601,
         "duration_seconds": parse_iso8601_duration_to_seconds(duration_iso8601),
-        "view_count": statistics.get("viewCount"),
-        "like_count": statistics.get("likeCount"),
-        "comment_count": statistics.get("commentCount"),
+        "view_count": normalize_optional_non_negative_int(statistics.get("viewCount")),
+        "like_count": normalize_optional_non_negative_int(statistics.get("likeCount")),
+        "comment_count": normalize_optional_non_negative_int(statistics.get("commentCount")),
         "hashtag": extract_record.get("hashtag"),
         "duration_bucket": extract_record.get("duration_bucket"),
         "source": extract_record.get("source"),
