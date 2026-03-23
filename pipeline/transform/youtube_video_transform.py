@@ -66,9 +66,25 @@ def map_extract_record_to_canonical(extract_record: Dict[str, Any]) -> Dict[str,
     - Keep this function pure (no I/O, no logging side effects).
     """
 
+    # Validate top-level fields expected from the extractor before mapping.
+    payload_value = extract_record.get("payload")
+    if not isinstance(payload_value, dict):
+        raise ValueError(f"invalid extract record: missing or non-dict payload: {payload_value}")
     payload: Dict[str, Any] = extract_record.get("payload", {})
+
+    snippet_value = payload.get("snippet")
+    if not isinstance(snippet_value, dict):
+        raise ValueError(f"invalid payload: missing or non-dict snippet: {snippet_value}")
     snippet: Dict[str, Any] = payload.get("snippet", {})
+    
+    content_details_value = payload.get("contentDetails")
+    if content_details_value is not None and not isinstance(content_details_value, dict):
+        raise ValueError(f"invalid payload: contentDetails is non-dict: {content_details_value}")
     content_details: Dict[str, Any] = payload.get("contentDetails", {})
+
+    statistics_value = payload.get("statistics")
+    if statistics_value is not None and not isinstance(statistics_value, dict):
+        raise ValueError(f"invalid payload: statistics is non-dict: {statistics_value}")
     statistics: Dict[str, Any] = payload.get("statistics", {})
 
     # Placeholder mapping. Replace with concrete field extraction rules.
