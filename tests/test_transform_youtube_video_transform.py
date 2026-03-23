@@ -1,6 +1,7 @@
 import unittest
 
 from pipeline.transform.youtube_video_transform import (
+    is_strict_iso8601_timestamp,
     map_extract_record_to_canonical,
     normalize_optional_non_negative_int,
     parse_iso8601_duration_to_seconds,
@@ -11,6 +12,12 @@ from pipeline.transform.youtube_video_transform import (
 
 
 class TestYoutubeVideoTransform(unittest.TestCase):
+    def test_is_strict_iso8601_timestamp(self):
+        self.assertTrue(is_strict_iso8601_timestamp("2026-03-22T12:34:56Z"))
+        self.assertTrue(is_strict_iso8601_timestamp("2026-03-22T12:34:56+00:00"))
+        self.assertFalse(is_strict_iso8601_timestamp("2026-03-22"))
+        self.assertFalse(is_strict_iso8601_timestamp("2026/03/22T12:34:56Z"))
+
     def test_normalize_optional_non_negative_int(self):
         self.assertEqual(normalize_optional_non_negative_int("100"), 100)
         self.assertEqual(normalize_optional_non_negative_int(42), 42)
@@ -143,6 +150,133 @@ class TestYoutubeVideoTransform(unittest.TestCase):
         result = transform_extract_batch(extract_batch)
 
         self.assertEqual(result.metrics["input_records"], 1)
+
+    def test_validate_canonical_video_record_invalid_published_at_timestamp(self):
+        record = {
+            "video_id": "abc123",
+            "published_at": "2026-03-22",
+            "run_id": "run-1",
+            "extracted_at": "2026-03-22T00:00:00+00:00",
+        }
+
+        errors = validate_canonical_video_record(record)
+
+        self.assertIn("invalid ISO 8601 timestamp: published_at", errors)
+
+    def test_validate_canonical_video_record_invalid_extracted_at_timestamp(self):
+        record = {
+            "video_id": "abc123",
+            "published_at": "2026-03-22T00:00:00Z",
+            "run_id": "run-1",
+            "extracted_at": "not-a-timestamp",
+        }
+
+        errors = validate_canonical_video_record(record)
+
+        self.assertIn("invalid ISO 8601 timestamp: extracted_at", errors)
+
+    def test_validate_canonical_video_record_valid_timestamps(self):
+        record = {
+            "video_id": "abc123",
+            "published_at": "2026-03-22T00:00:00Z",
+            "run_id": "run-1",
+            "extracted_at": "2026-03-22T00:00:00+00:00",
+            "duration_bucket": "short",
+        }
+
+        errors = validate_canonical_video_record(record)
+
+        self.assertEqual(errors, [])
+
+    def test_validate_canonical_video_record_coerces_numeric_fields(self):
+        record = {
+            "video_id": "abc123",
+            "published_at": "2026-03-22T00:00:00Z",
+            "run_id": "run-1",
+            "extracted_at": "2026-03-22T00:00:00+00:00",
+            "duration_seconds": "60",
+            "view_count": "100",
+            "like_count": "5",
+            "comment_count": "2",
+            "duration_bucket": "short",
+        }
+
+        errors = validate_canonical_video_record(record)
+
+        self.assertEqual(errors, [])
+        self.assertEqual(record["duration_seconds"], 60)
+        self.assertEqual(record["view_count"], 100)
+        self.assertEqual(record["like_count"], 5)
+        self.assertEqual(record["comment_count"], 2)
+
+    def test_validate_canonical_video_record_rejects_negative_numeric_value(self):
+        record = {
+            "video_id": "abc123",
+            "published_at": "2026-03-22T00:00:00Z",
+            "run_id": "run-1",
+            "extracted_at": "2026-03-22T00:00:00+00:00",
+            "view_count": -1,
+            "duration_bucket": "short",
+        }
+
+        errors = validate_canonical_video_record(record)
+
+        self.assertIn("invalid non-negative integer: view_count", errors)
+
+    def test_validate_canonical_video_record_rejects_non_numeric_string(self):
+        record = {
+            "video_id": "abc123",
+            "published_at": "2026-03-22T00:00:00Z",
+            "run_id": "run-1",
+            "extracted_at": "2026-03-22T00:00:00+00:00",
+            "like_count": "oops",
+            "duration_bucket": "short",
+        }
+
+        errors = validate_canonical_video_record(record)
+
+        self.assertIn("invalid non-negative integer: like_count", errors)
+
+    def test_validate_canonical_video_record_rejects_non_short_duration_bucket(self):
+        record = {
+            "video_id": "abc123",
+            "published_at": "2026-03-22T00:00:00Z",
+            "run_id": "run-1",
+            "extracted_at": "2026-03-22T00:00:00+00:00",
+            "duration_bucket": "medium",
+        }
+
+        errors = validate_canonical_video_record(record)
+
+        self.assertIn("invalid duration_bucket: expected one of ['short']", errors)
+
+    def test_validate_canonical_video_record_rejects_duration_over_shorts_limit(self):
+        record = {
+            "video_id": "abc123",
+            "published_at": "2026-03-22T00:00:00Z",
+            "run_id": "run-1",
+            "extracted_at": "2026-03-22T00:00:00+00:00",
+            "duration_bucket": "short",
+            "duration_seconds": 61,
+        }
+
+        errors = validate_canonical_video_record(record)
+
+        self.assertIn("invalid shorts duration: duration_seconds must be <= 60", errors)
+
+    def test_validate_canonical_video_record_accepts_duration_at_shorts_limit(self):
+        record = {
+            "video_id": "abc123",
+            "published_at": "2026-03-22T00:00:00Z",
+            "run_id": "run-1",
+            "extracted_at": "2026-03-22T00:00:00+00:00",
+            "duration_bucket": "short",
+            "duration_seconds": 60,
+        }
+
+        errors = validate_canonical_video_record(record)
+
+        self.assertEqual(errors, [])
 
 
 if __name__ == "__main__":

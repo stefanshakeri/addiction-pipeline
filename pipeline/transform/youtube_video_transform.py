@@ -4,6 +4,7 @@
 """
 
 from dataclasses import dataclass
+from datetime import datetime
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -49,6 +50,14 @@ class TransformResult:
 ISO_8601_DURATION_PATTERN = re.compile(
     r"^P(?:(?P<days>\d+)D)?(?:T(?:(?P<hours>\d+)H)?(?:(?P<minutes>\d+)M)?(?:(?P<seconds>\d+)S)?)?$"
 )
+
+ISO_8601_TIMESTAMP_PATTERN = re.compile(
+    r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$"
+)
+
+# This pipeline targets YouTube Shorts; enforce domain-specific constraints.
+ALLOWED_DURATION_BUCKETS = {"short"}
+SHORTS_MAX_DURATION_SECONDS = 60
 
 
 def parse_iso8601_duration_to_seconds(duration_iso8601: Optional[str]) -> Optional[int]:
@@ -98,6 +107,9 @@ def normalize_optional_non_negative_int(value: Any) -> Optional[int]:
     if value is None:
         return None
 
+    if isinstance(value, bool):
+        return None
+
     if isinstance(value, str):
         value = value.strip()
         if value == "":
@@ -110,6 +122,57 @@ def normalize_optional_non_negative_int(value: Any) -> Optional[int]:
         return value if value >= 0 else None
 
     return None
+
+
+def coerce_optional_non_negative_int_for_validation(value: Any) -> Tuple[Optional[int], bool]:
+    """Coerce optional numeric value and report whether coercion is valid.
+
+    Returns a tuple of (coerced_value, is_valid). Missing values are treated
+    as valid and coerced to None.
+    """
+
+    if value is None:
+        return None, True
+    if isinstance(value, bool):
+        return None, False
+
+    if isinstance(value, str):
+        stripped = value.strip()
+        if stripped == "":
+            return None, True
+        if not stripped.isdigit():
+            return None, False
+        return int(stripped), True
+
+    if isinstance(value, int):
+        return (value, True) if value >= 0 else (None, False)
+
+    return None, False
+
+
+def is_strict_iso8601_timestamp(value: Any) -> bool:
+    """Return True when value is a strict ISO 8601 timestamp string.
+
+    Accepted examples:
+    - 2026-03-22T12:34:56Z
+    - 2026-03-22T12:34:56.123456+00:00
+
+    :param value: The value to check.
+    :return: True if value is a strict ISO 8601 timestamp string, False otherwise.
+    """
+
+    if not isinstance(value, str):
+        return False
+
+    if not ISO_8601_TIMESTAMP_PATTERN.match(value):
+        return False
+
+    try:
+        datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+
+    return True
 
 
 def map_extract_record_to_canonical(extract_record: Dict[str, Any]) -> Dict[str, Any]:
@@ -154,7 +217,6 @@ def map_extract_record_to_canonical(extract_record: Dict[str, Any]) -> Dict[str,
 
     duration_iso8601 = content_details.get("duration")
 
-    # Placeholder mapping. Replace with concrete field extraction rules.
     canonical_record: Dict[str, Any] = {
         "video_id": extract_record.get("video_id") or payload.get("id"),
         "channel_id": snippet.get("channelId"),
@@ -183,10 +245,6 @@ def validate_canonical_video_record(record: Dict[str, Any]) -> List[str]:
     Returns:
         List of validation error messages. Empty list means valid.
 
-    TODO:
-    - Add strict timestamp validation (ISO 8601).
-    - Add numeric type coercion and range checks.
-    - Add domain constraints (allowed duration buckets, etc.).
     """
 
     errors: List[str] = []
@@ -196,6 +254,35 @@ def validate_canonical_video_record(record: Dict[str, Any]) -> List[str]:
     for field_name in required_fields:
         if not record.get(field_name):
             errors.append(f"missing required field: {field_name}")
+
+    # Enforce strict ISO 8601 datetime format for timestamp fields.
+    timestamp_fields = ["published_at", "extracted_at"]
+    for field_name in timestamp_fields:
+        value = record.get(field_name)
+        if value and not is_strict_iso8601_timestamp(value):
+            errors.append(f"invalid ISO 8601 timestamp: {field_name}")
+
+    # Coerce numeric fields and validate non-negative range constraints.
+    numeric_fields = ["duration_seconds", "view_count", "like_count", "comment_count"]
+    for field_name in numeric_fields:
+        coerced_value, is_valid = coerce_optional_non_negative_int_for_validation(
+            record.get(field_name)
+        )
+        if not is_valid:
+            errors.append(f"invalid non-negative integer: {field_name}")
+            continue
+        record[field_name] = coerced_value
+
+    # Domain constraints for shorts-only ingestion.
+    duration_bucket = record.get("duration_bucket")
+    if duration_bucket not in ALLOWED_DURATION_BUCKETS:
+        errors.append("invalid duration_bucket: expected one of ['short']")
+
+    duration_seconds = record.get("duration_seconds")
+    if isinstance(duration_seconds, int) and duration_seconds > SHORTS_MAX_DURATION_SECONDS:
+        errors.append(
+            f"invalid shorts duration: duration_seconds must be <= {SHORTS_MAX_DURATION_SECONDS}"
+        )
 
     return errors
 
