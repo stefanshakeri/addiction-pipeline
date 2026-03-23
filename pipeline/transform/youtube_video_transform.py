@@ -4,6 +4,7 @@
 """
 
 from dataclasses import dataclass
+import re
 from typing import Any, Dict, List, Optional, Tuple
 
 
@@ -45,8 +46,46 @@ class TransformResult:
     metrics: Dict[str, Any]
 
 
+ISO_8601_DURATION_PATTERN = re.compile(
+    r"^P(?:(?P<days>\d+)D)?(?:T(?:(?P<hours>\d+)H)?(?:(?P<minutes>\d+)M)?(?:(?P<seconds>\d+)S)?)?$"
+)
+
+
+def parse_iso8601_duration_to_seconds(duration_iso8601: Optional[str]) -> Optional[int]:
+    """
+    Parse an ISO 8601 duration string into total seconds.
+
+    Returns None when input is missing, not a string, or does not match
+    the supported ISO 8601 subset used by YouTube API durations.
+
+    :param duration_iso8601: A string like "PT3M10S" representing a duration.
+    :return: Total duration in seconds, or None if input is invalid.
+    """
+
+    if duration_iso8601 is None:
+        return None
+    if not isinstance(duration_iso8601, str):
+        return None
+
+    match = ISO_8601_DURATION_PATTERN.match(duration_iso8601)
+    if not match:
+        return None
+
+    days = int(match.group("days") or 0)
+    hours = int(match.group("hours") or 0)
+    minutes = int(match.group("minutes") or 0)
+    seconds = int(match.group("seconds") or 0)
+
+    # Reject empty durations like "P" or "PT" where no unit is present.
+    if days == 0 and hours == 0 and minutes == 0 and seconds == 0:
+        return None
+
+    return (days * 24 * 60 * 60) + (hours * 60 * 60) + (minutes * 60) + seconds
+
+
 def map_extract_record_to_canonical(extract_record: Dict[str, Any]) -> Dict[str, Any]:
-    """Map one extract-layer record into the canonical video schema.
+    """
+    Map one extract-layer record into the canonical video schema.
 
     Expected extract input shape (from extractor):
         {
@@ -60,8 +99,6 @@ def map_extract_record_to_canonical(extract_record: Dict[str, Any]) -> Dict[str,
         }
 
     TODO:
-    - Pull nested values from payload.snippet/contentDetails/statistics.
-    - Parse ISO 8601 duration into integer seconds.
     - Normalize missing numeric fields to None or 0 (policy decision).
     - Keep this function pure (no I/O, no logging side effects).
     """
@@ -87,6 +124,8 @@ def map_extract_record_to_canonical(extract_record: Dict[str, Any]) -> Dict[str,
         raise ValueError(f"invalid payload: statistics is non-dict: {statistics_value}")
     statistics: Dict[str, Any] = payload.get("statistics", {})
 
+    duration_iso8601 = content_details.get("duration")
+
     # Placeholder mapping. Replace with concrete field extraction rules.
     canonical_record: Dict[str, Any] = {
         "video_id": extract_record.get("video_id") or payload.get("id"),
@@ -95,8 +134,8 @@ def map_extract_record_to_canonical(extract_record: Dict[str, Any]) -> Dict[str,
         "title": snippet.get("title"),
         "description": snippet.get("description"),
         "published_at": snippet.get("publishedAt"),
-        "duration_iso8601": content_details.get("duration"),
-        "duration_seconds": None,  # TODO: derive from duration_iso8601.
+        "duration_iso8601": duration_iso8601,
+        "duration_seconds": parse_iso8601_duration_to_seconds(duration_iso8601),
         "view_count": statistics.get("viewCount"),
         "like_count": statistics.get("likeCount"),
         "comment_count": statistics.get("commentCount"),

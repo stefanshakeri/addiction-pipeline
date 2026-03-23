@@ -2,6 +2,7 @@ import unittest
 
 from pipeline.transform.youtube_video_transform import (
     map_extract_record_to_canonical,
+    parse_iso8601_duration_to_seconds,
     transform_extract_batch,
     transform_extract_records,
     validate_canonical_video_record,
@@ -9,6 +10,12 @@ from pipeline.transform.youtube_video_transform import (
 
 
 class TestYoutubeVideoTransform(unittest.TestCase):
+    def test_parse_iso8601_duration_to_seconds_valid_duration(self):
+        self.assertEqual(parse_iso8601_duration_to_seconds("PT3M10S"), 190)
+
+    def test_parse_iso8601_duration_to_seconds_invalid_duration(self):
+        self.assertIsNone(parse_iso8601_duration_to_seconds("invalid"))
+
     def test_map_extract_record_to_canonical_happy_path(self):
         extract_record = {
             "run_id": "run-1",
@@ -40,6 +47,7 @@ class TestYoutubeVideoTransform(unittest.TestCase):
         self.assertEqual(record["video_id"], "abc123")
         self.assertEqual(record["channel_id"], "ch1")
         self.assertEqual(record["duration_iso8601"], "PT3M10S")
+        self.assertEqual(record["duration_seconds"], 190)
         self.assertEqual(record["view_count"], "100")
         self.assertEqual(record["like_count"], "5")
         self.assertEqual(record["comment_count"], "2")
