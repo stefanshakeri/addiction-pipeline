@@ -293,3 +293,16 @@ def remove_low_quality_users(user_aggregates: List[UserAggregate]) -> List[UserA
             high_quality_users.append(user_aggregate)
 
     return high_quality_users
+
+
+def transform_silver_to_gold(comment_records: List[Dict[str, Any]]) -> List[UserAggregate]:
+    '''
+    Transform silver layer comment records into gold layer user aggregates by cleaning text, aggregating by user, evaluating quality, and filtering.
+    
+    :param comment_records: a list of comment records
+    :returns: a list of UserAggregate objects containing only high-quality users with their aggregated comments and total like counts
+    '''
+
+    user_aggregates = aggregate_comments_by_user(comment_records)
+    high_quality_users = remove_low_quality_users(user_aggregates)
+    return high_quality_users
