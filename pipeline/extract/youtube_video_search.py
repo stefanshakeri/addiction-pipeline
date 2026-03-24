@@ -297,6 +297,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="YouTube video extraction smoke test")
     parser.add_argument("--hashtag", help="Single hashtag to search without #")
     parser.add_argument("--hashtags", nargs="+", help="One or more hashtags without #")
+    parser.add_argument("--hashtags-csv", help="Path to a single-column CSV containing hashtags")
     parser.add_argument("--page-limit", type=int, default=1, help="Number of search pages to extract")
     parser.add_argument(
         "--include-comments",
@@ -319,7 +320,7 @@ def main() -> None:
         hashtag_values.append(args.hashtag)
 
     hashtag_values = [value for value in hashtag_values if isinstance(value, str) and value.strip()]
-    if not hashtag_values:
+    if not hashtag_values and not args.hashtags_csv:
         parser.error("provide --hashtag or --hashtags")
 
     # Local import avoids circular import at module initialization time.
@@ -327,6 +328,7 @@ def main() -> None:
 
     extract_result = run_extract_pipeline(
         hashtags=hashtag_values,
+        hashtags_csv=args.hashtags_csv,
         page_limit=max(1, args.page_limit),
         include_comments=args.include_comments,
         max_comments_per_video=max(1, args.max_comments_per_video),

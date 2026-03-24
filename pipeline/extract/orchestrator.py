@@ -9,6 +9,8 @@ from typing import Any, Dict, List
 from pipeline.extract.common_extract_utils import (
     build_comment_extract_config_from_video_config,
     collect_unique_video_ids,
+    load_hashtags_from_csv,
+    normalize_hashtags,
     summarize_extract_batches,
 )
 from pipeline.extract.youtube_comment_search import (
@@ -24,6 +26,7 @@ from pipeline.extract.youtube_video_search import (
 
 def run_extract_pipeline(
     hashtags: List[str],
+    hashtags_csv: str | None = None,
     page_limit: int = 1,
     include_comments: bool = True,
     max_comments_per_video: int = 100,
@@ -31,7 +34,12 @@ def run_extract_pipeline(
 ) -> Dict[str, Any]:
     """Run extraction stage for provided hashtags and optional per-video comments."""
 
-    if not hashtags:
+    combined_hashtags = list(hashtags)
+    if hashtags_csv:
+        combined_hashtags.extend(load_hashtags_from_csv(hashtags_csv))
+    resolved_hashtags = normalize_hashtags(combined_hashtags)
+
+    if not resolved_hashtags:
         raise ValueError("hashtags must contain at least one value")
 
     video_config = build_extract_config_from_env()
@@ -44,7 +52,7 @@ def run_extract_pipeline(
             config=video_config,
             page_limit=max(1, page_limit),
         )
-        for hashtag in hashtags
+        for hashtag in resolved_hashtags
     ]
 
     comment_batches: List[Any] = []
@@ -78,8 +86,11 @@ def main() -> None:
     parser.add_argument(
         "--hashtags",
         nargs="+",
-        required=True,
         help="One or more hashtags without # symbols",
+    )
+    parser.add_argument(
+        "--hashtags-csv",
+        help="Path to a single-column CSV containing hashtags",
     )
     parser.add_argument("--page-limit", type=int, default=1)
     parser.add_argument("--skip-comments", action="store_true")
@@ -88,7 +99,8 @@ def main() -> None:
     args = parser.parse_args()
 
     result = run_extract_pipeline(
-        hashtags=args.hashtags,
+        hashtags=args.hashtags or [],
+        hashtags_csv=args.hashtags_csv,
         page_limit=max(1, args.page_limit),
         include_comments=not args.skip_comments,
         max_comments_per_video=max(1, args.max_comments_per_video),

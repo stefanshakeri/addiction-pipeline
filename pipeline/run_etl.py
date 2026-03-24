@@ -21,6 +21,7 @@ from pipeline.transform.orchestrator import run_transform_pipeline
 
 def run_etl(
     hashtags: List[str],
+    hashtags_csv: str | None,
     page_limit: int,
     include_comments: bool,
     max_comments_per_video: int,
@@ -33,6 +34,7 @@ def run_etl(
 
     extract_result = run_extract_pipeline(
         hashtags=hashtags,
+        hashtags_csv=hashtags_csv,
         page_limit=page_limit,
         include_comments=include_comments,
         max_comments_per_video=max_comments_per_video,
@@ -98,7 +100,11 @@ def run_etl(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run full ETL: extract -> transform -> load")
-    parser.add_argument("--hashtags", nargs="+", required=True, help="Hashtags without #")
+    parser.add_argument("--hashtags", nargs="+", help="Hashtags without #")
+    parser.add_argument(
+        "--hashtags-csv",
+        help="Path to a single-column CSV containing hashtags",
+    )
     parser.add_argument("--page-limit", type=int, default=1)
     parser.add_argument("--skip-comments", action="store_true")
     parser.add_argument("--max-comments-per-video", type=int, default=100)
@@ -113,7 +119,8 @@ def main() -> None:
     args = parser.parse_args()
 
     summary = run_etl(
-        hashtags=args.hashtags,
+        hashtags=args.hashtags or [],
+        hashtags_csv=args.hashtags_csv,
         page_limit=max(1, args.page_limit),
         include_comments=not args.skip_comments,
         max_comments_per_video=max(1, args.max_comments_per_video),

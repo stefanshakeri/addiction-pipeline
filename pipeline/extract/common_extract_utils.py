@@ -3,7 +3,56 @@
 
 from __future__ import annotations
 
+import csv
+from pathlib import Path
 from typing import Any, Dict, Iterable, List
+
+
+def normalize_hashtags(hashtags: Iterable[str]) -> List[str]:
+    """Normalize hashtags by stripping whitespace/# and deduplicating order-preserving."""
+
+    seen: set[str] = set()
+    normalized: List[str] = []
+
+    for raw_value in hashtags:
+        if not isinstance(raw_value, str):
+            continue
+        candidate = raw_value.strip()
+        if not candidate:
+            continue
+        if candidate.startswith("#"):
+            candidate = candidate[1:].strip()
+        if not candidate or candidate in seen:
+            continue
+        seen.add(candidate)
+        normalized.append(candidate)
+
+    return normalized
+
+
+def load_hashtags_from_csv(csv_path: str) -> List[str]:
+    """Load hashtags from a single-column CSV (header optional)."""
+
+    path = Path(csv_path)
+    if not path.exists():
+        raise FileNotFoundError(f"hashtags csv path does not exist: {csv_path}")
+
+    raw_hashtags: List[str] = []
+    with path.open("r", encoding="utf-8", newline="") as handle:
+        reader = csv.reader(handle)
+        for row in reader:
+            if not row:
+                continue
+            first_cell = row[0].strip()
+            if not first_cell:
+                continue
+            raw_hashtags.append(first_cell)
+
+    hashtags = normalize_hashtags(raw_hashtags)
+    if hashtags and hashtags[0].lower() in {"hashtag", "hashtags"}:
+        hashtags = normalize_hashtags(hashtags[1:])
+
+    return hashtags
 
 
 def collect_unique_video_ids(video_extract_batches: Iterable[Any]) -> List[str]:

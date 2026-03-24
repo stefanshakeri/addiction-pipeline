@@ -50,6 +50,12 @@ Main entrypoint:
 python -m pipeline.run_etl --hashtags gaming focus --page-limit 1 --data-root data
 ```
 
+Example sourcing hashtags from a CSV file (single column, header optional):
+
+```powershell
+python -m pipeline.run_etl --hashtags-csv .\hashtags.csv --page-limit 1 --data-root data
+```
+
 Example with comments disabled:
 
 ```powershell
@@ -90,6 +96,12 @@ Partitions are organized by:
 
 ```powershell
 python -m pipeline.extract.orchestrator --hashtags gaming focus --page-limit 1
+```
+
+Extract only with CSV hashtags:
+
+```powershell
+python -m pipeline.extract.orchestrator --hashtags-csv .\hashtags.csv --page-limit 1
 ```
 
 ### Transform from extract JSON payload
