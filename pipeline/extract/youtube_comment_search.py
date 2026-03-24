@@ -81,8 +81,8 @@ def get_comments_for_video(client: Any, video_id: str, max_comments: int = 100, 
     comments: List[Dict[str, Any]] = []
     request = client.commentThreads().list(
         part="snippet",
-        video_id=video_id,
-        max_results=max_comments,
+        videoId=video_id,
+        maxResults=max_comments,
     )
 
     while request:
