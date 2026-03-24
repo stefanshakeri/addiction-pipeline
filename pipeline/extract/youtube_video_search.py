@@ -295,8 +295,16 @@ def extract_videos_for_hashtag(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="YouTube video extraction smoke test")
-    parser.add_argument("--hashtag", required=True, help="Hashtag to search without #")
+    parser.add_argument("--hashtag", help="Single hashtag to search without #")
+    parser.add_argument("--hashtags", nargs="+", help="One or more hashtags without #")
     parser.add_argument("--page-limit", type=int, default=1, help="Number of search pages to extract")
+    parser.add_argument(
+        "--include-comments",
+        action="store_true",
+        help="Also extract comments for discovered videos using extract orchestrator",
+    )
+    parser.add_argument("--max-comments-per-video", type=int, default=100)
+    parser.add_argument("--max-comments-total-per-video", type=int, default=10000)
     args = parser.parse_args()
 
     logging.basicConfig(
@@ -304,21 +312,35 @@ def main() -> None:
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
     )
 
-    config = build_extract_config_from_env()
-    client = build_youtube_client(config.youtube_api_key)
-    batch = extract_videos_for_hashtag(
-        client=client,
-        hashtag=args.hashtag,
-        config=config,
+    hashtag_values: List[str] = []
+    if args.hashtags:
+        hashtag_values.extend(args.hashtags)
+    if args.hashtag:
+        hashtag_values.append(args.hashtag)
+
+    hashtag_values = [value for value in hashtag_values if isinstance(value, str) and value.strip()]
+    if not hashtag_values:
+        parser.error("provide --hashtag or --hashtags")
+
+    # Local import avoids circular import at module initialization time.
+    from pipeline.extract.orchestrator import run_extract_pipeline
+
+    extract_result = run_extract_pipeline(
+        hashtags=hashtag_values,
         page_limit=max(1, args.page_limit),
+        include_comments=args.include_comments,
+        max_comments_per_video=max(1, args.max_comments_per_video),
+        max_comments_total_per_video=max(1, args.max_comments_total_per_video),
     )
 
     print(
-        "Run summary: "
-        f"run_id={batch.metrics['run_id']} "
-        f"hashtag={batch.metrics['hashtag']} "
-        f"pages={batch.metrics['pages_processed']} "
-        f"records={batch.metrics['records_extracted']}"
+        "Extract summary: "
+        f"run_id={extract_result['run_id']} "
+        f"hashtags={','.join(hashtag_values)} "
+        f"video_batches={extract_result['metrics']['video_batches']} "
+        f"videos={extract_result['metrics']['video_records']} "
+        f"comment_batches={extract_result['metrics']['comment_batches']} "
+        f"comments={extract_result['metrics']['comment_records']}"
     )
 
 

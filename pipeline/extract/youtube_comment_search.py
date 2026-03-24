@@ -15,7 +15,15 @@ from uuid import uuid4
 import dotenv
 from googleapiclient.discovery import build
 
-from youtube_video_search import build_youtube_client
+try:
+    from pipeline.extract.youtube_video_search import build_youtube_client
+except ImportError:
+    from youtube_video_search import build_youtube_client
+
+try:
+    from pipeline.extract.common_extract_utils import summarize_extract_batches
+except ImportError:
+    from common_extract_utils import summarize_extract_batches
 
 logger = logging.getLogger(__name__)
 
@@ -190,12 +198,15 @@ def main():
         max_total=args.max_total
     )
 
+    summary = summarize_extract_batches(video_batches=[], comment_batches=[batch])
+
     print(
         "Run summary: "
         f"run_id={batch.metrics['run_id']} "
         f"video_id={batch.metrics['video_id']} "
         f"pages={batch.metrics['pages_processed']} "
-        f"records={batch.metrics['records_extracted']}"
+        f"records={batch.metrics['records_extracted']} "
+        f"comment_batches={summary['comment_batches']}"
     )
 
 if __name__ == "__main__":
