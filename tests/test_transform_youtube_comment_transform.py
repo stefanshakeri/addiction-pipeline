@@ -30,6 +30,7 @@ class TestYoutubeCommentTransform(unittest.TestCase):
             "video_id": "video-1",
             "run_id": "run-1",
             "extracted_at": "2026-03-23T00:00:00+00:00",
+            "title": "Sample Video",
         }
         extract_comment = {
             "comment_id": "c1",
@@ -46,6 +47,7 @@ class TestYoutubeCommentTransform(unittest.TestCase):
         self.assertEqual(record["run_id"], "run-1")
         self.assertEqual(record["source"], "youtube.commentThreads.list")
         self.assertEqual(record["like_count"], 7)
+        self.assertEqual(record["title"], "Sample Video")
 
     def test_validate_canonical_comment_record_valid(self):
         record = {
@@ -58,6 +60,7 @@ class TestYoutubeCommentTransform(unittest.TestCase):
             "source": "youtube.commentThreads.list",
             "run_id": "run-1",
             "extracted_at": "2026-03-23T00:00:00+00:00",
+            "title": "Sample Video",
         }
 
         self.assertEqual(validate_canonical_comment_record(record), [])
@@ -93,6 +96,7 @@ class TestYoutubeCommentTransform(unittest.TestCase):
                 "source": "youtube.commentThreads.list",
                 "run_id": "run-1",
                 "extracted_at": "2026-03-23T00:00:00+00:00",
+                "title": "Video One",
             },
             {
                 "comment_id": "c2",
@@ -104,6 +108,7 @@ class TestYoutubeCommentTransform(unittest.TestCase):
                 "source": "youtube.commentThreads.list",
                 "run_id": "run-1",
                 "extracted_at": "2026-03-23T00:00:00+00:00",
+                "title": "Video One",
             },
         ]
 
@@ -120,6 +125,7 @@ class TestYoutubeCommentTransform(unittest.TestCase):
                 "video_id": "video-1",
                 "run_id": "run-1",
                 "extracted_at": "2026-03-23T00:00:00+00:00",
+                "title": "Video One",
                 "comments": [
                     {
                         "comment_id": "c1",
@@ -155,6 +161,7 @@ class TestYoutubeCommentTransform(unittest.TestCase):
                 "video_id": "video-1",
                 "run_id": "run-1",
                 "extracted_at": "2026-03-23T00:00:00+00:00",
+                "title": "Video One",
                 "comments": [
                     {
                         "comment_id": "dup-1",
@@ -188,6 +195,7 @@ class TestYoutubeCommentTransform(unittest.TestCase):
                 "video_id": "video-1",
                 "run_id": "run-1",
                 "extracted_at": "2026-03-23T00:00:00+00:00",
+                "title": "Video One",
                 "comments": ["bad-comment-shape"],
             },
             "raw_payload": {},
@@ -212,6 +220,7 @@ class TestYoutubeCommentTransform(unittest.TestCase):
                         "video_id": "video-1",
                         "run_id": "run-1",
                         "extracted_at": "2026-03-23T00:00:00+00:00",
+                        "title": "Video One",
                         "comments": "not-a-list",
                     }
                 }
