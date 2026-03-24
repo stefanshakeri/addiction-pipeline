@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Transform layer for YouTube comment extraction records."""
 
+import argparse
+import json
 from dataclasses import dataclass
 from datetime import datetime
 import re
@@ -225,3 +227,44 @@ def transform_extract_comment_batch(extract_batch: Dict[str, Any]) -> TransformR
         errors=errors,
         metrics=metrics,
     )
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Transform YouTube comment extract batches")
+    parser.add_argument(
+        "--extract-output-json",
+        required=True,
+        help="Path to JSON containing extract output (single comment batch or orchestrator payload)",
+    )
+    args = parser.parse_args()
+
+    with open(args.extract_output_json, "r", encoding="utf-8") as handle:
+        payload = json.load(handle)
+
+    result: TransformResult
+    if isinstance(payload, dict) and "comment_batches" in payload:
+        # Local import avoids circular import during module initialization.
+        from pipeline.transform.orchestrator import run_transform_pipeline
+
+        orchestrated = run_transform_pipeline(
+            video_extract_batches=payload.get("video_batches", []),
+            comment_extract_batches=payload.get("comment_batches", []),
+            include_gold=False,
+        )
+        result = orchestrated["comment_silver_result"]
+    else:
+        if not isinstance(payload, dict):
+            raise ValueError("extract output payload must be a dictionary")
+        result = transform_extract_comment_batch(payload)
+
+    print(
+        "Comment transform summary: "
+        f"input_comments={result.metrics.get('input_comments', 0)} "
+        f"output_comments={result.metrics.get('output_comments', 0)} "
+        f"rejected_comments={result.metrics.get('rejected_comments', 0)} "
+        f"error_count={result.metrics.get('error_count', 0)}"
+    )
+
+
+if __name__ == "__main__":
+    main()

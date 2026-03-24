@@ -3,6 +3,8 @@
 
 """
 
+import argparse
+import json
 from dataclasses import dataclass
 from datetime import datetime
 import re
@@ -406,3 +408,51 @@ def transform_extract_batch(extract_batch: Dict[str, Any]) -> TransformResult:
     extract_records: List[Dict[str, Any]] = extract_batch.get("records", [])
     schema_version: Optional[str] = extract_batch.get("schema_version")
     return transform_extract_records(extract_records, schema_version=schema_version)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Transform YouTube video extract batches")
+    parser.add_argument(
+        "--extract-output-json",
+        required=True,
+        help="Path to JSON containing extract output (batch or orchestrator payload)",
+    )
+    parser.add_argument(
+        "--schema-version",
+        default=None,
+        help="Optional schema version stamp for direct batch transform mode",
+    )
+    args = parser.parse_args()
+
+    with open(args.extract_output_json, "r", encoding="utf-8") as handle:
+        payload = json.load(handle)
+
+    result: TransformResult
+    if isinstance(payload, dict) and "video_batches" in payload:
+        # Local import avoids circular import during module initialization.
+        from pipeline.transform.orchestrator import run_transform_pipeline
+
+        orchestrated = run_transform_pipeline(
+            video_extract_batches=payload.get("video_batches", []),
+            comment_extract_batches=payload.get("comment_batches", []),
+            include_gold=False,
+        )
+        result = orchestrated["video_silver_result"]
+    else:
+        if not isinstance(payload, dict):
+            raise ValueError("extract output payload must be a dictionary")
+        if args.schema_version:
+            payload["schema_version"] = args.schema_version
+        result = transform_extract_batch(payload)
+
+    print(
+        "Video transform summary: "
+        f"input_records={result.metrics.get('input_records', 0)} "
+        f"output_records={result.metrics.get('output_records', 0)} "
+        f"rejected_records={result.metrics.get('rejected_records', 0)} "
+        f"error_count={result.metrics.get('error_count', 0)}"
+    )
+
+
+if __name__ == "__main__":
+    main()

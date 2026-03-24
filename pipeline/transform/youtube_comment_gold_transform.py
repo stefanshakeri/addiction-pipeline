@@ -26,7 +26,10 @@ from typing import Any, Deque, Dict, List, Optional, Tuple
 import dotenv
 from openai import OpenAI
 
-from youtube_comment_transform import CANONICAL_COMMENT_FIELDS
+try:
+    from pipeline.transform.youtube_comment_transform import CANONICAL_COMMENT_FIELDS
+except ImportError:
+    from youtube_comment_transform import CANONICAL_COMMENT_FIELDS
 
 # Load environment variables
 dotenv.load_dotenv()
