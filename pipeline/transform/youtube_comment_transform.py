@@ -17,6 +17,7 @@ CANONICAL_COMMENT_FIELDS: List[str] = [
     "source",
     "run_id",
     "extracted_at",
+    "title",
 ]
 
 ISO_8601_TIMESTAMP_PATTERN = re.compile(
@@ -89,6 +90,7 @@ def map_extract_comment_to_canonical(
         "source": "youtube.commentThreads.list",
         "run_id": context.get("run_id"),
         "extracted_at": context.get("extracted_at"),
+        "title": context.get("title"),
     }
 
     return canonical_record
@@ -99,7 +101,7 @@ def validate_canonical_comment_record(record: Dict[str, Any]) -> List[str]:
 
     errors: List[str] = []
 
-    required_fields = ["comment_id", "video_id", "text", "published_at", "run_id", "extracted_at"]
+    required_fields = ["comment_id", "video_id", "text", "published_at", "run_id", "extracted_at", "title"]
     for field_name in required_fields:
         if not record.get(field_name):
             errors.append(f"missing required field: {field_name}")
@@ -163,6 +165,7 @@ def transform_extract_comment_batch(extract_batch: Dict[str, Any]) -> TransformR
         "video_id": record.get("video_id"),
         "run_id": record.get("run_id"),
         "extracted_at": record.get("extracted_at"),
+        "title": record.get("title"),
     }
 
     comments = record.get("comments", [])
