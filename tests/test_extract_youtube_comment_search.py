@@ -140,6 +140,25 @@ class TestYoutubeCommentSearchExtract(unittest.TestCase):
         self.assertEqual(len(comments), 1)
         self.assertEqual(comments[0]["comment_id"], "c1")
 
+    def test_get_comments_for_video_returns_empty_when_comments_disabled(self):
+        client = MagicMock()
+        comment_threads = client.commentThreads.return_value
+
+        request1 = MagicMock()
+        comment_threads.list.return_value = request1
+        request1.execute.side_effect = Exception(
+            "HttpError 403: reason=commentsDisabled; disabled comments"
+        )
+
+        comments = youtube_comment_search.get_comments_for_video(
+            client=client,
+            video_id="video123",
+            max_comments=100,
+            max_total=10000,
+        )
+
+        self.assertEqual(comments, [])
+
     @patch("pipeline.extract.youtube_comment_search.get_comments_for_video")
     def test_extract_comments_for_video_id_with_comments(self, mock_get_comments):
         mock_get_comments.return_value = [

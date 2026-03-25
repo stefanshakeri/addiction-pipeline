@@ -1,4 +1,5 @@
 import unittest
+from dataclasses import dataclass
 
 from pipeline.transform.youtube_comment_transform import (
     build_null_diagnostics,
@@ -225,6 +226,38 @@ class TestYoutubeCommentTransform(unittest.TestCase):
                     }
                 }
             )
+
+    def test_transform_extract_comment_batch_accepts_dataclass_batch(self):
+        @dataclass(frozen=True)
+        class ExtractBatchLike:
+            record: dict
+            raw_payload: dict
+            metrics: dict
+
+        extract_batch = ExtractBatchLike(
+            record={
+                "video_id": "video-1",
+                "run_id": "run-1",
+                "extracted_at": "2026-03-23T00:00:00+00:00",
+                "title": "Video One",
+                "comments": [
+                    {
+                        "comment_id": "c1",
+                        "author": "Alice",
+                        "text": "first",
+                        "like_count": 1,
+                        "published_at": "2026-03-23T01:00:00Z",
+                    }
+                ],
+            },
+            raw_payload={},
+            metrics={},
+        )
+
+        result = transform_extract_comment_batch(extract_batch)
+
+        self.assertEqual(result.metrics["output_comments"], 1)
+        self.assertEqual(result.records[0]["comment_id"], "c1")
 
 
 if __name__ == "__main__":

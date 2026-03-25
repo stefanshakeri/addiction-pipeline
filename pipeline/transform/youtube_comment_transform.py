@@ -3,7 +3,7 @@
 
 import argparse
 import json
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, is_dataclass
 from datetime import datetime
 import re
 from typing import Any, Dict, List, Optional, Set, Tuple
@@ -143,7 +143,31 @@ def build_null_diagnostics(records: List[Dict[str, Any]]) -> Tuple[Dict[str, int
     return null_counts, null_rates
 
 
-def transform_extract_comment_batch(extract_batch: Dict[str, Any]) -> TransformResult:
+def _normalize_extract_batch(extract_batch: Any) -> Dict[str, Any]:
+    """Normalize extractor batch payloads from dict/dataclass/object forms."""
+
+    if isinstance(extract_batch, dict):
+        return extract_batch
+
+    if is_dataclass(extract_batch) and not isinstance(extract_batch, type):
+        normalized = asdict(extract_batch)
+        if isinstance(normalized, dict):
+            return normalized
+
+    record = getattr(extract_batch, "record", None)
+    raw_payload = getattr(extract_batch, "raw_payload", None)
+    metrics = getattr(extract_batch, "metrics", None)
+    if isinstance(record, dict) or isinstance(raw_payload, dict) or isinstance(metrics, dict):
+        return {
+            "record": record if isinstance(record, dict) else {},
+            "raw_payload": raw_payload if isinstance(raw_payload, dict) else {},
+            "metrics": metrics if isinstance(metrics, dict) else {},
+        }
+
+    raise ValueError(f"invalid extract batch type: {type(extract_batch)}")
+
+
+def transform_extract_comment_batch(extract_batch: Any) -> TransformResult:
     """Transform one comment extractor batch into canonical comment records.
 
     Expected input shape from comment extractor:
@@ -159,7 +183,9 @@ def transform_extract_comment_batch(extract_batch: Dict[str, Any]) -> TransformR
         }
     """
 
-    record = extract_batch.get("record", {})
+    normalized_batch = _normalize_extract_batch(extract_batch)
+
+    record = normalized_batch.get("record", {})
     if not isinstance(record, dict):
         raise ValueError(f"invalid extract batch: record must be a dict, got: {type(record)}")
 

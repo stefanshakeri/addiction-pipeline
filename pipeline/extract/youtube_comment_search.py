@@ -51,6 +51,12 @@ class ExtractBatch:
 
 # Extraction logic
 
+def _is_comments_disabled_error(error: Exception) -> bool:
+    """Return True when API response indicates comments are disabled for the video."""
+
+    details = str(error).lower()
+    return "commentsdisabled" in details or "disabled comments" in details
+
 def build_extract_config_from_env() -> ExtractConfig:
     '''
     Build the ExtractConfig from environment variables. 
@@ -69,6 +75,7 @@ def build_extract_config_from_env() -> ExtractConfig:
         extracted_at=datetime.now(timezone.utc).isoformat(),
     )
 
+
 def get_comments_for_video(client: Any, video_id: str, max_comments: int = 100, max_total: int = 10000) -> List[Dict[str, Any]]:
     '''
     Fetch comments for a given YouTube video ID using the YouTube Data API.
@@ -86,7 +93,15 @@ def get_comments_for_video(client: Any, video_id: str, max_comments: int = 100, 
     )
 
     while request:
-        response = request.execute()
+        try:
+            response = request.execute()
+        except Exception as error:
+            if _is_comments_disabled_error(error):
+                logger.warning(
+                    f"Comments disabled for video_id={video_id}; returning empty comments set"
+                )
+                return []
+            raise
 
         for item in response.get("items", []):
             snippet = item["snippet"]["topLevelComment"]["snippet"]
